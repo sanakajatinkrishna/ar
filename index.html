@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>Museum AR - Multiple Targets</title>
+
+    <!-- MindAR.js Scripts -->
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.2/dist/mindar-image-aframe.prod.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+
+        #loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            text-align: center;
+        }
+
+        #loading-screen.hidden {
+            display: none;
+        }
+
+        .loading-content {
+            max-width: 350px;
+            padding: 30px;
+        }
+
+        #start-button {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 30px 60px;
+            border-radius: 50px;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            z-index: 1002;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                transform: translate(-50%, -50%) scale(1);
+            }
+
+            50% {
+                transform: translate(-50%, -50%) scale(1.05);
+            }
+        }
+
+        #start-button:active {
+            transform: translate(-50%, -50%) scale(0.95);
+        }
+
+        .error-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(220, 53, 69, 0.95);
+            color: white;
+            padding: 25px;
+            border-radius: 15px;
+            z-index: 1001;
+            text-align: center;
+            max-width: 320px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .error-button {
+            background: white;
+            color: #dc3545;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            margin-top: 15px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .scene-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .ar-scene {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        #sound-indicator {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(102, 126, 234, 0.9);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 50px;
+            z-index: 999;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        #debug-info {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #00ff00;
+            padding: 10px;
+            border-radius: 10px;
+            font-family: monospace;
+            font-size: 12px;
+            z-index: 999;
+            max-width: 300px;
+        }
+
+        .a-loader-title {
+            display: none !important;
+        }
+
+        .a-canvas {
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+        }
+
+        a-cursor {
+            display: none !important;
+        }
+
+        .a-enter-vr-button,
+        .a-enter-vr,
+        .a-orientation-modal,
+        .a-dialog {
+            display: none !important;
+        }
+
+        .mindar-ui-overlay,
+        .mindar-ui-scanning {
+            display: none !important;
+        }
+
+        div[style*="border"] {
+            display: none !important;
+        }
+
+        .scanning-overlay,
+        .scanning-frame,
+        .tracking-overlay,
+        .ar-overlay {
+            display: none !important;
+        }
+
+        body>div:not(#loading-screen):not(#error-message):not(.scene-container):not(#sound-indicator):not(#start-button):not(#debug-info) {
+            display: none !important;
+        }
+
+        div[style*="position: absolute"]:not(#loading-screen):not(#error-message):not(#start-button) {
+            display: none !important;
+        }
+
+        canvas+div,
+        canvas~div {
+            display: none !important;
+        }
+
+        video {
+            object-fit: cover;
+        }
+
+        * {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            user-select: none;
+        }
+
+        body::after,
+        body::before {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="loading-screen">
+        <div class="loading-content">
+            <h2>Loading Museum AR</h2>
+            <p>Initializing camera and AR system...</p>
+            <p><small>Please allow camera access when prompted</small></p>
+        </div>
+    </div>
+
+    <button id="start-button" class="hidden">
+        🎯 TAP TO START AR<br>
+        <small style="font-size: 14px;">Enable Camera & Sound</small>
+    </button>
+
+    <div id="error-message" class="error-message hidden">
+        <h3>⚠️ Camera Access Required</h3>
+        <p>This AR experience needs camera access to work. Please allow camera permissions and try again.</p>
+        <button class="error-button" onclick="location.reload()">Try Again</button>
+    </div>
+
+    <div id="sound-indicator" class="hidden">🔊 Sound Ready</div>
+    <div id="debug-info" class="hidden">Waiting for target...</div>
+
+    <div class="scene-container">
+
+        <!-- AR Scene 5 -->
+        <a-scene id="scene-5" class="ar-scene"
+            mindar-image="imageTargetSrc: ./assets/targets.mind; showStats: false; maxTrack: 1; filterMinCF: 0.0001; filterBeta: 0.001;"
+            color-space="sRGB" renderer="colorManagement: true, physicallyCorrectLights, antialias: true"
+            vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false"
+            loading-screen="enabled: false" embedded>
+
+            <a-assets>
+                <video id="museum-video-5" src="./assets/video_1770421059912_0.mp4" preload="none" loop
+                    crossorigin="anonymous" playsinline webkit-playsinline></video>
+            </a-assets>
+
+            <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+            <a-entity id="museum-target-5" mindar-image-target="targetIndex: 0">
+                <a-video src="#museum-video-5" position="0 0 0" width="1.0" height="1.0" rotation="0 0 0"
+                    material="shader: flat; opacity: 1; side: double"
+                    museum-video="videoId: museum-video-5; targetId: 5">
+                </a-video>
+            </a-entity>
+        </a-scene>
+
+    </div>
+
+    <script>
+        // Global state
+        const AppState = {
+            userInteracted: false,
+            audioUnlocked: false,
+            videosReady: {},
+            activeVideo: null,
+            allVideos: {},
+            videoFrameCallbacks: {}
+        };
+
+        // Debug logger
+        function updateDebug(message) {
+            const debug = document.getElementById('debug-info');
+            if (debug && !debug.classList.contains('hidden')) {
+                debug.innerHTML = `<div>${new Date().toLocaleTimeString()}</div><div>${message}</div>`;
+            }
+            console.log(`[DEBUG] ${message}`);
+        }
+
+        // Unlock audio context for iOS/Safari
+        function unlockAudio() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const source = audioContext.createBufferSource();
+            source.buffer = audioContext.createBuffer(1, 1, 22050);
+            source.connect(audioContext.destination);
+            source.start(0);
+
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+
+            AppState.audioUnlocked = true;
+            console.log('✅ Audio context unlocked');
+        }
+
+        // Setup smooth video playback with requestVideoFrameCallback
+        function setupVideoFrameCallback(videoElement, targetId) {
+            if ('requestVideoFrameCallback' in videoElement) {
+                const callback = (now, metadata) => {
+                    // Only continue if video is playing
+                    if (!videoElement.paused && AppState.activeVideo === `museum-video-${targetId}`) {
+                        AppState.videoFrameCallbacks[targetId] = videoElement.requestVideoFrameCallback(callback);
+                    }
+                };
+                AppState.videoFrameCallbacks[targetId] = videoElement.requestVideoFrameCallback(callback);
+                console.log(`✅ Video frame callback set for ${targetId}`);
+            }
+        }
+
+        // Cancel video frame callback
+        function cancelVideoFrameCallback(videoElement, targetId) {
+            if (AppState.videoFrameCallbacks[targetId] && 'cancelVideoFrameCallback' in videoElement) {
+                videoElement.cancelVideoFrameCallback(AppState.videoFrameCallbacks[targetId]);
+                delete AppState.videoFrameCallbacks[targetId];
+            }
+        }
+
+        // Force video to play with aggressive retries
+        function forcePlayVideo(videoElement, targetId) {
+            updateDebug(`Attempting to play video ${targetId}...`);
+
+            // Load video if not loaded
+            if (videoElement.readyState < 2) {
+                videoElement.load();
+            }
+
+            // Reset video
+            videoElement.currentTime = 0;
+            videoElement.muted = false;
+            videoElement.volume = 1.0;
+            videoElement.playbackRate = 1.0;
+
+            let attempts = 0;
+            const maxAttempts = 3;
+
+            function tryPlay() {
+                attempts++;
+                updateDebug(`Play attempt ${attempts} for video ${targetId}`);
+
+                const playPromise = videoElement.play();
+
+                if (playPromise !== undefined) {
+                    playPromise
+                        .then(() => {
+                            updateDebug(`✅ Video ${targetId} playing! Muted: ${videoElement.muted}`);
+                            document.getElementById('sound-indicator').textContent =
+                                videoElement.muted ? '🔇 Video Playing (Muted)' : '🔊 Video Playing with Sound';
+
+                            // Setup smooth playback
+                            setupVideoFrameCallback(videoElement, targetId);
+                        })
+                        .catch((error) => {
+                            console.error(`❌ Play attempt ${attempts} failed:`, error);
+                            updateDebug(`❌ Attempt ${attempts} failed: ${error.message}`);
+
+                            if (attempts < maxAttempts) {
+                                // Try with muted on failure
+                                if (!videoElement.muted) {
+                                    updateDebug(`Retrying with muted...`);
+                                    videoElement.muted = true;
+                                    setTimeout(tryPlay, 100);
+                                } else {
+                                    setTimeout(tryPlay, 200);
+                                }
+                            } else {
+                                updateDebug(`❌ All play attempts failed for video ${targetId}`);
+                            }
+                        });
+                }
+            }
+
+            tryPlay();
+        }
+
+        // Pause all other videos
+        function pauseAllVideos(exceptVideoId) {
+            Object.entries(AppState.allVideos).forEach(([id, video]) => {
+                if (id !== exceptVideoId && video && !video.paused) {
+                    video.pause();
+                    video.currentTime = 0;
+                    // Cancel frame callback
+                    const targetId = id.replace('museum-video-', '');
+                    cancelVideoFrameCallback(video, targetId);
+                    console.log(`⏸️ Paused video ${id}`);
+                }
+            });
+        }
+
+        // Custom A-Frame component
+        AFRAME.registerComponent('museum-video', {
+            schema: {
+                videoId: { type: 'string' },
+                targetId: { type: 'number' }
+            },
+
+            init: function () {
+                const videoId = this.data.videoId;
+                const targetId = this.data.targetId;
+                const videoElement = document.getElementById(videoId);
+                const targetEntity = this.el.parentElement;
+
+                if (!videoElement) {
+                    console.error(`❌ Video ${videoId} not found!`);
+                    return;
+                }
+
+                // Store video reference
+                AppState.allVideos[videoId] = videoElement;
+
+                console.log(`🎬 Setup video ${targetId}: ${videoElement.src}`);
+
+                // Configure video - DON'T load yet
+                videoElement.setAttribute('playsinline', '');
+                videoElement.setAttribute('webkit-playsinline', '');
+                videoElement.playsInline = true;
+                videoElement.loop = true;
+                videoElement.preload = 'none';
+
+                // Event listeners
+                videoElement.addEventListener('loadeddata', () => {
+                    AppState.videosReady[videoId] = true;
+                    console.log(`✅ Video ${targetId} loaded and ready`);
+                });
+
+                videoElement.addEventListener('playing', () => {
+                    console.log(`▶️ Video ${targetId} IS PLAYING NOW`);
+                    updateDebug(`▶️ Playing video ${targetId}`);
+                });
+
+                videoElement.addEventListener('pause', () => {
+                    console.log(`⏸️ Video ${targetId} paused`);
+                    cancelVideoFrameCallback(videoElement, targetId);
+                });
+
+                videoElement.addEventListener('error', (e) => {
+                    console.error(`❌ Video ${targetId} error:`, videoElement.error);
+                    updateDebug(`❌ Video ${targetId} error: ${videoElement.error ? videoElement.error.message : 'unknown'}`);
+                });
+
+                // TARGET FOUND
+                targetEntity.addEventListener('targetFound', () => {
+                    console.log(`🎯 TARGET ${targetId} FOUND!`);
+                    updateDebug(`🎯 Target ${targetId} detected!`);
+
+                    // Pause all other videos
+                    pauseAllVideos(videoId);
+
+                    // Set as active
+                    AppState.activeVideo = videoId;
+
+                    // Show video element
+                    this.el.setAttribute('visible', 'true');
+
+                    // Wait for user interaction if needed
+                    if (!AppState.userInteracted) {
+                        updateDebug(`⚠️ Waiting for user interaction...`);
+                        console.log('⚠️ Waiting for user to tap START button');
+                        return;
+                    }
+
+                    // Play video
+                    forcePlayVideo(videoElement, targetId);
+                });
+
+                // TARGET LOST
+                targetEntity.addEventListener('targetLost', () => {
+                    console.log(`📤 TARGET ${targetId} LOST`);
+                    updateDebug(`📤 Target ${targetId} lost`);
+
+                    videoElement.pause();
+                    videoElement.currentTime = 0;
+                    this.el.setAttribute('visible', 'false');
+                    cancelVideoFrameCallback(videoElement, targetId);
+
+                    if (AppState.activeVideo === videoId) {
+                        AppState.activeVideo = null;
+                    }
+                });
+            }
+        });
+
+        // Initialize app
+        document.addEventListener('DOMContentLoaded', function () {
+            console.log('🚀 Museum AR Starting...');
+
+            const loadingScreen = document.getElementById('loading-screen');
+            const startButton = document.getElementById('start-button');
+            const soundIndicator = document.getElementById('sound-indicator');
+            const debugInfo = document.getElementById('debug-info');
+            const errorMessage = document.getElementById('error-message');
+            const scenes = document.querySelectorAll('a-scene');
+
+            let scenesLoaded = 0;
+
+            // Hide overlays
+            function hideOverlays() {
+                const overlays = document.querySelectorAll('div[style*="position: absolute"], div[style*="position: fixed"]');
+                overlays.forEach(overlay => {
+                    if (!overlay.id || (!['loading-screen', 'error-message', 'start-button', 'sound-indicator', 'debug-info'].includes(overlay.id) &&
+                        !overlay.classList.contains('scene-container'))) {
+                        overlay.style.display = 'none';
+                    }
+                });
+            }
+
+            setInterval(hideOverlays, 500);
+
+            // Request camera
+            async function requestCamera() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            facingMode: 'environment',
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 }
+                        }
+                    });
+                    console.log('✅ Camera access granted');
+                    stream.getTracks().forEach(track => track.stop());
+                    return true;
+                } catch (error) {
+                    console.error('❌ Camera denied:', error);
+                    throw error;
+                }
+            }
+
+            // Scene loaded handler
+            scenes.forEach((scene, index) => {
+                scene.addEventListener('loaded', () => {
+                    scenesLoaded++;
+                    console.log(`✅ Scene ${index + 1}/${scenes.length} loaded`);
+
+                    if (scenesLoaded === scenes.length) {
+                        console.log('🎉 All scenes loaded!');
+                        setTimeout(() => {
+                            loadingScreen.classList.add('hidden');
+                            startButton.classList.remove('hidden');
+                            updateDebug('Tap START button to begin');
+                        }, 1000);
+                    }
+                });
+
+                scene.addEventListener('arError', (event) => {
+                    console.error(`❌ AR Error:`, event.detail);
+                    loadingScreen.classList.add('hidden');
+                    errorMessage.classList.remove('hidden');
+                });
+            });
+
+            // Start button handler
+            startButton.addEventListener('click', async function () {
+                console.log('👆 User tapped START button');
+                AppState.userInteracted = true;
+
+                // Unlock audio
+                unlockAudio();
+
+                // Hide start button, show indicators
+                startButton.classList.add('hidden');
+                soundIndicator.classList.remove('hidden');
+                debugInfo.classList.remove('hidden');
+
+                updateDebug('✅ AR Active - Point at museum photos!');
+
+                // If there's already an active video, try to play it
+                if (AppState.activeVideo) {
+                    const video = AppState.allVideos[AppState.activeVideo];
+                    if (video) {
+                        const targetId = AppState.activeVideo.replace('museum-video-', '');
+                        forcePlayVideo(video, targetId);
+                    }
+                }
+
+                // Unmute all videos
+                Object.values(AppState.allVideos).forEach(video => {
+                    video.muted = false;
+                    video.volume = 1.0;
+                });
+            });
+
+            // Start app
+            async function start() {
+                try {
+                    await requestCamera();
+                    console.log('📷 Camera ready, loading AR scenes...');
+                } catch (error) {
+                    console.error('❌ Failed to start:', error);
+                    loadingScreen.classList.add('hidden');
+                    errorMessage.classList.remove('hidden');
+                }
+            }
+
+            start();
+        });
+
+        // Handle visibility changes
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                Object.entries(AppState.allVideos).forEach(([id, v]) => {
+                    if (v && !v.paused) {
+                        v.pause();
+                        const targetId = id.replace('museum-video-', '');
+                        cancelVideoFrameCallback(v, targetId);
+                    }
+                });
+                console.log('📱 App hidden - paused videos');
+            }
+        });
+
+        console.log(`
+🏛️ MUSEUM AR SYSTEM - OPTIMIZED
+📱 6 Target Scenes: 5, 6, 7, 9, 11, 12
+🎥 Video Size: 1.0 x 1.0 (SQUARE - Taller container)
+⚡ Video Optimization: preload="none" + requestVideoFrameCallback
+
+📐 Video dimensions: width="1.0" height="1.0" (1:1 square ratio)
+✨ Height increased from 0.5625 to 1.0 (78% taller!)
+        `);
+    </script>
+</body>
+
+</html>
